@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(PathfindingVisualizer
+    VERSION 1.0.0
+    DESCRIPTION "Interactive C++17 Pathfinding Algorithm Visualizer (BFS, DFS, Dijkstra, A*)"
+    LANGUAGES CXX
+)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Ensure compatibility with CMake 4.x for third-party subprojects
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+
+include(FetchContent)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_AUDIO OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_NETWORK OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SFML_BUILD_DOC OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+    SFML
+    GIT_REPOSITORY https://github.com/SFML/SFML.git
+    GIT_TAG 2.6.2
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(SFML)
+
+add_executable(pathfinding_visualizer
+    src/main.cpp
+)
+
+target_link_libraries(pathfinding_visualizer PRIVATE
+    sfml-graphics
+    sfml-window
+    sfml-system
+)
+
+if(MSVC)
+    target_compile_options(pathfinding_visualizer PRIVATE /W4 /permissive-)
+else()
+    target_compile_options(pathfinding_visualizer PRIVATE -Wall -Wextra -Wpedantic)
+endif()
