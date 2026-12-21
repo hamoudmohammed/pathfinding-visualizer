@@ -29,18 +29,30 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(SFML)
 
+add_library(pathfinding_core STATIC
+    src/Grid.cpp
+)
+
+target_include_directories(pathfinding_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
 add_executable(pathfinding_visualizer
     src/main.cpp
+    src/Visualizer.cpp
 )
 
 target_link_libraries(pathfinding_visualizer PRIVATE
+    pathfinding_core
     sfml-graphics
     sfml-window
     sfml-system
 )
 
 if(MSVC)
+    target_compile_options(pathfinding_core PRIVATE /W4 /permissive-)
     target_compile_options(pathfinding_visualizer PRIVATE /W4 /permissive-)
 else()
+    target_compile_options(pathfinding_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(pathfinding_visualizer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
