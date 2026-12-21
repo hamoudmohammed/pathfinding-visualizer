@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstdlib>
 #include <string>
 
 namespace pathfinding {
@@ -55,11 +57,143 @@ void Visualizer::run() {
 void Visualizer::handleEvents() {
     sf::Event event{};
     while (window_.pollEvent(event)) {
-        if (event.type == sf::Event::Closed) {
-            window_.close();
+        switch (event.type) {
+            case sf::Event::Closed:
+                window_.close();
+                break;
+
+            case sf::Event::KeyPressed:
+                if (event.key.code == sf::Keyboard::Escape) {
+                    window_.close();
+                } else if (event.key.code == sf::Keyboard::C) {
+                    grid_.clearAll();
+                } else if (event.key.code == sf::Keyboard::R) {
+                    grid_.clearSearch();
+                }
+                break;
+
+            case sf::Event::MouseButtonPressed:
+                handleMousePress(event.mouseButton.button, event.mouseButton.x, event.mouseButton.y);
+                break;
+
+            case sf::Event::MouseMoved:
+                handleMouseMove(event.mouseMove.x, event.mouseMove.y);
+                break;
+
+            case sf::Event::MouseButtonReleased:
+                handleMouseRelease();
+                break;
+
+            default:
+                break;
         }
-        if (event.type == sf::Event::KeyPressed && event.key.code == sf::Keyboard::Escape) {
-            window_.close();
+    }
+}
+
+void Visualizer::handleMousePress(sf::Mouse::Button button, int x, int y) {
+    const auto cell = screenToGrid(x, y);
+    if (!cell.has_value()) {
+        return;
+    }
+
+    if (button == sf::Mouse::Left) {
+        if (*cell == grid_.start()) {
+            dragMode_ = DragMode::MoveStart;
+        } else if (*cell == grid_.end()) {
+            dragMode_ = DragMode::MoveEnd;
+        } else if (sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) ||
+                   sf::Keyboard::isKeyPressed(sf::Keyboard::RShift)) {
+            grid_.setStart(*cell);
+            dragMode_ = DragMode::MoveStart;
+        } else if (sf::Keyboard::isKeyPressed(sf::Keyboard::LControl) ||
+                   sf::Keyboard::isKeyPressed(sf::Keyboard::RControl)) {
+            grid_.setEnd(*cell);
+            dragMode_ = DragMode::MoveEnd;
+        } else {
+            dragMode_ = DragMode::DrawWall;
+            grid_.setWall(*cell, true);
+            lastPaintCell_ = *cell;
+        }
+    } else if (button == sf::Mouse::Right) {
+        dragMode_ = DragMode::EraseWall;
+        grid_.setWall(*cell, false);
+        lastPaintCell_ = *cell;
+    }
+}
+
+void Visualizer::handleMouseMove(int x, int y) {
+    hoveredCell_ = screenToGrid(x, y);
+    if (dragMode_ == DragMode::None || !hoveredCell_.has_value()) {
+        return;
+    }
+
+    const GridPos current = *hoveredCell_;
+    switch (dragMode_) {
+        case DragMode::DrawWall:
+            if (lastPaintCell_.has_value()) {
+                applyBrushLine(*lastPaintCell_, current, true);
+            } else {
+                grid_.setWall(current, true);
+            }
+            lastPaintCell_ = current;
+            break;
+
+        case DragMode::EraseWall:
+            if (lastPaintCell_.has_value()) {
+                applyBrushLine(*lastPaintCell_, current, false);
+            } else {
+                grid_.setWall(current, false);
+            }
+            lastPaintCell_ = current;
+            break;
+
+        case DragMode::MoveStart:
+            if (grid_.get(current) != CellState::Wall) {
+                grid_.setStart(current);
+            }
+            break;
+
+        case DragMode::MoveEnd:
+            if (grid_.get(current) != CellState::Wall) {
+                grid_.setEnd(current);
+            }
+            break;
+
+        case DragMode::None:
+            break;
+    }
+}
+
+void Visualizer::handleMouseRelease() {
+    dragMode_ = DragMode::None;
+    lastPaintCell_.reset();
+}
+
+void Visualizer::applyBrushLine(const GridPos& from, const GridPos& to, bool drawWall) {
+    int r0 = from.row;
+    int c0 = from.col;
+    const int r1 = to.row;
+    const int c1 = to.col;
+
+    const int dr = std::abs(r1 - r0);
+    const int dc = std::abs(c1 - c0);
+    const int sr = (r0 < r1) ? 1 : -1;
+    const int sc = (c0 < c1) ? 1 : -1;
+    int err = dc - dr;
+
+    while (true) {
+        grid_.setWall({r0, c0}, drawWall);
+        if (r0 == r1 && c0 == c1) {
+            break;
+        }
+        const int e2 = 2 * err;
+        if (e2 > -dr) {
+            err -= dr;
+            c0 += sc;
+        }
+        if (e2 < dc) {
+            err += dc;
+            r0 += sr;
         }
     }
 }
@@ -95,6 +229,18 @@ void Visualizer::drawGrid(sf::RenderTarget& target) const {
             target.draw(cellShape);
         }
     }
+
+    if (hoveredCell_.has_value()) {
+        sf::RectangleShape highlight({cellSize_ - 1.5f, cellSize_ - 1.5f});
+        highlight.setPosition(
+            gridOriginX_ + static_cast<float>(hoveredCell_->col) * cellSize_ + 0.75f,
+            gridOriginY_ + static_cast<float>(hoveredCell_->row) * cellSize_ + 0.75f
+        );
+        highlight.setFillColor(sf::Color(255, 255, 255, 28));
+        highlight.setOutlineThickness(1.5f);
+        highlight.setOutlineColor(sf::Color(226, 232, 240, 140));
+        target.draw(highlight);
+    }
 }
 
 void Visualizer::drawSidebar(sf::RenderTarget& target) const {
@@ -119,21 +265,21 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     title.setPosition(panelX + 20.0f, 20.0f);
     target.draw(title);
 
-    sf::Text subtitle("Interactive Grid Ready", font_, 13);
+    sf::Text subtitle("Mouse Input & Obstacle Editor", font_, 13);
     subtitle.setFillColor(sf::Color(148, 163, 184));
     subtitle.setPosition(panelX + 20.0f, 50.0f);
     target.draw(subtitle);
 
     const std::array<std::pair<const char*, CellState>, 6> legend = {{
-        {"Start Node", CellState::Start},
-        {"End Node", CellState::End},
+        {"Start Node (drag to move)", CellState::Start},
+        {"End Node (drag to move)", CellState::End},
         {"Obstacle / Wall", CellState::Wall},
         {"Frontier (Open Set)", CellState::Frontier},
         {"Visited (Closed Set)", CellState::Visited},
         {"Shortest Path", CellState::Path}
     }};
 
-    float y = 100.0f;
+    float y = 96.0f;
     for (const auto& [label, state] : legend) {
         sf::RectangleShape swatch({16.0f, 16.0f});
         swatch.setPosition(panelX + 20.0f, y);
@@ -148,6 +294,26 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
         target.draw(text);
 
         y += 26.0f;
+    }
+
+    const std::array<const char*, 5> controls = {
+        "Controls:",
+        "  Left Drag: Draw walls / drag Start & End",
+        "  Right Drag: Erase walls",
+        "  Shift/Ctrl + Click: Move Start / End",
+        "  C: Clear all walls   |   R: Reset search"
+    };
+
+    y += 20.0f;
+    for (std::size_t i = 0; i < controls.size(); ++i) {
+        sf::Text line(controls[i], font_, i == 0 ? 14u : 12u);
+        line.setFillColor(i == 0 ? sf::Color(226, 232, 240) : sf::Color(148, 163, 184));
+        if (i == 0) {
+            line.setStyle(sf::Text::Bold);
+        }
+        line.setPosition(panelX + 20.0f, y);
+        target.draw(line);
+        y += 22.0f;
     }
 }
 
