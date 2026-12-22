@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
 #include <queue>
 #include <stack>
 #include <unordered_map>
@@ -40,6 +41,8 @@ SearchResult Pathfinder::run(const Grid& grid, AlgorithmType type) {
             return runBFS(grid);
         case AlgorithmType::DFS:
             return runDFS(grid);
+        case AlgorithmType::Dijkstra:
+            return runDijkstra(grid);
     }
     return runBFS(grid);
 }
@@ -173,10 +176,88 @@ SearchResult Pathfinder::runDFS(const Grid& grid) {
     return result;
 }
 
+SearchResult Pathfinder::runDijkstra(const Grid& grid) {
+    using Clock = std::chrono::steady_clock;
+    const auto startTime = Clock::now();
+
+    SearchResult result;
+    result.algorithm = AlgorithmType::Dijkstra;
+
+    const GridPos start = grid.start();
+    const GridPos end = grid.end();
+
+    if (start == end) {
+        result.found = true;
+        result.path = {start};
+        result.visitedCount = 1;
+        result.pathLength = 0;
+        result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+        return result;
+    }
+
+    struct QueueNode {
+        int dist;
+        GridPos pos;
+
+        bool operator>(const QueueNode& other) const noexcept {
+            if (dist != other.dist) {
+                return dist > other.dist;
+            }
+            return other.pos < pos;
+        }
+    };
+
+    std::priority_queue<QueueNode, std::vector<QueueNode>, std::greater<QueueNode>> minHeap;
+    std::unordered_map<GridPos, int, GridPosHash> bestDist;
+    std::unordered_map<GridPos, GridPos, GridPosHash> cameFrom;
+
+    bestDist[start] = 0;
+    minHeap.push({0, start});
+
+    while (!minHeap.empty()) {
+        const QueueNode current = minHeap.top();
+        minHeap.pop();
+
+        const auto distIt = bestDist.find(current.pos);
+        if (distIt != bestDist.end() && current.dist > distIt->second) {
+            continue;
+        }
+
+        ++result.visitedCount;
+        if (current.pos != start && current.pos != end) {
+            result.steps.push_back({current.pos, CellState::Visited});
+        }
+
+        if (current.pos == end) {
+            result.found = true;
+            result.path = reconstructPath(cameFrom, start, end);
+            result.pathLength = result.path.empty() ? 0 : result.path.size() - 1;
+            break;
+        }
+
+        for (const GridPos& neighbor : grid.neighbors(current.pos)) {
+            const int tentativeDist = current.dist + 1;
+            const auto neighborIt = bestDist.find(neighbor);
+            if (neighborIt == bestDist.end() || tentativeDist < neighborIt->second) {
+                bestDist[neighbor] = tentativeDist;
+                cameFrom[neighbor] = current.pos;
+                minHeap.push({tentativeDist, neighbor});
+                if (neighbor != end) {
+                    result.steps.push_back({neighbor, CellState::Frontier});
+                }
+            }
+        }
+    }
+
+    result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+    return result;
+}
+
 std::string Pathfinder::algorithmName(AlgorithmType type) {
     switch (type) {
-        case AlgorithmType::BFS: return "BFS (Breadth-First Search)";
-        case AlgorithmType::DFS: return "DFS (Depth-First Search)";
+        case AlgorithmType::BFS:      return "BFS (Breadth-First Search)";
+        case AlgorithmType::DFS:      return "DFS (Depth-First Search)";
+        case AlgorithmType::Dijkstra: return "Dijkstra's Algorithm";
     }
     return "Unknown";
 }
