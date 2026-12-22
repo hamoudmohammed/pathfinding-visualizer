@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Benchmark.hpp"
 #include "Grid.hpp"
 #include "Pathfinder.hpp"
 
@@ -36,9 +37,17 @@ struct UiButton {
 
 class Visualizer {
 public:
-    Visualizer(int rows = 25, int cols = 41);
+    Visualizer(int rows = 25, int cols = 41, bool headless = false);
 
     void run();
+    bool saveFrameToPng(const std::string& outputPath) const;
+
+    Grid& grid() noexcept { return grid_; }
+    void selectAlgorithm(AlgorithmType type);
+    void runInstantSearch();
+    void runBenchmarkComparison();
+    void generateMaze(std::optional<unsigned int> seed = std::nullopt);
+    void generateRandomWalls(std::optional<unsigned int> seed = std::nullopt);
 
 private:
     void loadFont();
@@ -49,9 +58,6 @@ private:
     void togglePause();
     void resetSearch();
     void clearGrid();
-    void generateMaze();
-    void generateRandomWalls();
-    void selectAlgorithm(AlgorithmType type);
     void changeSpeed(int delta);
 
     void handleEvents();
@@ -62,6 +68,7 @@ private:
 
     void updateAnimation(float dtSeconds);
     void render();
+    void renderScene(sf::RenderTarget& target) const;
     void drawGrid(sf::RenderTarget& target) const;
     void drawSidebar(sf::RenderTarget& target) const;
     void drawButtons(sf::RenderTarget& target) const;
@@ -79,6 +86,7 @@ private:
     sf::RenderWindow window_;
     sf::Font font_;
     bool fontLoaded_ = false;
+    bool headless_ = false;
 
     float cellSize_ = 20.0f;
     float gridOriginX_ = 20.0f;
@@ -98,6 +106,7 @@ private:
     float stepAccumulator_ = 0.0f;
     int speedLevel_ = 2; // 0: Slow, 1: Medium, 2: Fast, 3: Turbo, 4: Instant
 
+    std::vector<BenchmarkEntry> benchmarkResults_;
     std::vector<UiButton> buttons_;
 };
 
