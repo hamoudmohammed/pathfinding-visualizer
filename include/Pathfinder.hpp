@@ -1,0 +1,38 @@
+#pragma once
+
+#include "Grid.hpp"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace pathfinding {
+
+enum class AlgorithmType {
+    BFS
+};
+
+struct SearchStep {
+    GridPos pos;
+    CellState state;
+};
+
+struct SearchResult {
+    AlgorithmType algorithm = AlgorithmType::BFS;
+    bool found = false;
+    std::vector<SearchStep> steps;
+    std::vector<GridPos> path;
+    std::size_t visitedCount = 0;
+    std::size_t pathLength = 0;
+    double elapsedMicros = 0.0;
+};
+
+class Pathfinder {
+public:
+    static SearchResult run(const Grid& grid, AlgorithmType type);
+    static SearchResult runBFS(const Grid& grid);
+
+    static std::string algorithmName(AlgorithmType type);
+};
+
+} // namespace pathfinding

@@ -1,0 +1,109 @@
+#include "Pathfinder.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <queue>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace pathfinding {
+
+namespace {
+
+std::vector<GridPos> reconstructPath(
+    const std::unordered_map<GridPos, GridPos, GridPosHash>& cameFrom,
+    const GridPos& start,
+    const GridPos& end) {
+    std::vector<GridPos> path;
+    GridPos current = end;
+    path.push_back(current);
+
+    while (current != start) {
+        const auto it = cameFrom.find(current);
+        if (it == cameFrom.end()) {
+            return {};
+        }
+        current = it->second;
+        path.push_back(current);
+    }
+
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
+} // namespace
+
+SearchResult Pathfinder::run(const Grid& grid, AlgorithmType type) {
+    switch (type) {
+        case AlgorithmType::BFS:
+            return runBFS(grid);
+    }
+    return runBFS(grid);
+}
+
+SearchResult Pathfinder::runBFS(const Grid& grid) {
+    using Clock = std::chrono::steady_clock;
+    const auto startTime = Clock::now();
+
+    SearchResult result;
+    result.algorithm = AlgorithmType::BFS;
+
+    const GridPos start = grid.start();
+    const GridPos end = grid.end();
+
+    if (start == end) {
+        result.found = true;
+        result.path = {start};
+        result.visitedCount = 1;
+        result.pathLength = 0;
+        result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+        return result;
+    }
+
+    std::queue<GridPos> openQueue;
+    std::unordered_set<GridPos, GridPosHash> discovered;
+    std::unordered_map<GridPos, GridPos, GridPosHash> cameFrom;
+
+    openQueue.push(start);
+    discovered.insert(start);
+
+    while (!openQueue.empty()) {
+        const GridPos current = openQueue.front();
+        openQueue.pop();
+
+        ++result.visitedCount;
+        if (current != start && current != end) {
+            result.steps.push_back({current, CellState::Visited});
+        }
+
+        if (current == end) {
+            result.found = true;
+            result.path = reconstructPath(cameFrom, start, end);
+            result.pathLength = result.path.empty() ? 0 : result.path.size() - 1;
+            break;
+        }
+
+        for (const GridPos& neighbor : grid.neighbors(current)) {
+            if (discovered.find(neighbor) == discovered.end()) {
+                discovered.insert(neighbor);
+                cameFrom[neighbor] = current;
+                openQueue.push(neighbor);
+                if (neighbor != end) {
+                    result.steps.push_back({neighbor, CellState::Frontier});
+                }
+            }
+        }
+    }
+
+    result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+    return result;
+}
+
+std::string Pathfinder::algorithmName(AlgorithmType type) {
+    switch (type) {
+        case AlgorithmType::BFS: return "BFS (Breadth-First Search)";
+    }
+    return "Unknown";
+}
+
+} // namespace pathfinding
