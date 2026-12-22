@@ -4,9 +4,22 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
-#include <string>
+#include <iomanip>
+#include <sstream>
 
 namespace pathfinding {
+
+namespace {
+
+constexpr std::array<const char*, 5> kSpeedLabels = {
+    "Slow", "Medium", "Fast", "Turbo", "Instant"
+};
+
+constexpr std::array<float, 5> kStepsPerSecond = {
+    25.0f, 110.0f, 320.0f, 950.0f, 100000.0f
+};
+
+} // namespace
 
 Visualizer::Visualizer(int rows, int cols)
     : grid_(rows, cols),
@@ -27,6 +40,9 @@ Visualizer::Visualizer(int rows, int cols)
     const float totalGridH = cellSize_ * static_cast<float>(grid_.rows());
     gridOriginX_ = kGridPadding + (canvasWidth - totalGridW) * 0.5f;
     gridOriginY_ = kGridPadding + (canvasHeight - totalGridH) * 0.5f;
+
+    buildButtons();
+    updateButtonStates();
 }
 
 void Visualizer::loadFont() {
@@ -47,9 +63,138 @@ void Visualizer::loadFont() {
     }
 }
 
+void Visualizer::buildButtons() {
+    buttons_.clear();
+    const float panelX = static_cast<float>(kWindowWidth) - kSidebarWidth;
+    const float margin = 20.0f;
+    const float innerW = kSidebarWidth - 2.0f * margin;
+    const float gap = 8.0f;
+    const float halfW = (innerW - gap) * 0.5f;
+
+    // Algorithm buttons (2x2)
+    float y = 86.0f;
+    const float btnH = 34.0f;
+    buttons_.push_back({{panelX + margin, y, halfW, btnH}, "1. BFS", [this]() { selectAlgorithm(AlgorithmType::BFS); }, false, sf::Color(59, 130, 246)});
+    buttons_.push_back({{panelX + margin + halfW + gap, y, halfW, btnH}, "2. DFS", [this]() { selectAlgorithm(AlgorithmType::DFS); }, false, sf::Color(59, 130, 246)});
+    y += btnH + gap;
+    buttons_.push_back({{panelX + margin, y, halfW, btnH}, "3. Dijkstra", [this]() { selectAlgorithm(AlgorithmType::Dijkstra); }, false, sf::Color(59, 130, 246)});
+    buttons_.push_back({{panelX + margin + halfW + gap, y, halfW, btnH}, "4. A* Search", [this]() { selectAlgorithm(AlgorithmType::AStar); }, false, sf::Color(59, 130, 246)});
+
+    // Action buttons
+    y += btnH + 18.0f;
+    buttons_.push_back({{panelX + margin, y, innerW, 38.0f}, "Run Visualization (Space)", [this]() {
+        if (animPhase_ == AnimPhase::Searching || animPhase_ == AnimPhase::DrawingPath) {
+            togglePause();
+        } else {
+            startSearch();
+        }
+    }, false, sf::Color(34, 197, 94)});
+
+    y += 38.0f + gap;
+    buttons_.push_back({{panelX + margin, y, halfW, 32.0f}, "Reset Search (R)", [this]() { resetSearch(); }, false, sf::Color(71, 85, 105)});
+    buttons_.push_back({{panelX + margin + halfW + gap, y, halfW, 32.0f}, "Clear Grid (C)", [this]() { clearGrid(); }, false, sf::Color(71, 85, 105)});
+
+    // Speed buttons
+    y += 32.0f + 16.0f;
+    buttons_.push_back({{panelX + margin, y, 48.0f, 30.0f}, " - ", [this]() { changeSpeed(-1); }, false, sf::Color(71, 85, 105)});
+    buttons_.push_back({{panelX + margin + innerW - 48.0f, y, 48.0f, 30.0f}, " + ", [this]() { changeSpeed(1); }, false, sf::Color(71, 85, 105)});
+}
+
+void Visualizer::updateButtonStates() {
+    if (buttons_.size() < 5) {
+        return;
+    }
+    buttons_[0].active = (selectedAlgorithm_ == AlgorithmType::BFS);
+    buttons_[1].active = (selectedAlgorithm_ == AlgorithmType::DFS);
+    buttons_[2].active = (selectedAlgorithm_ == AlgorithmType::Dijkstra);
+    buttons_[3].active = (selectedAlgorithm_ == AlgorithmType::AStar);
+
+    if (animPhase_ == AnimPhase::Searching || animPhase_ == AnimPhase::DrawingPath) {
+        buttons_[4].label = paused_ ? "Resume (Space)" : "Pause (Space)";
+        buttons_[4].accentColor = paused_ ? sf::Color(34, 197, 94) : sf::Color(245, 158, 11);
+    } else {
+        buttons_[4].label = "Run Visualization (Space)";
+        buttons_[4].accentColor = sf::Color(34, 197, 94);
+    }
+}
+
+void Visualizer::startSearch() {
+    grid_.clearSearch();
+    currentResult_ = Pathfinder::run(grid_, selectedAlgorithm_);
+    stepIndex_ = 0;
+    pathIndex_ = 0;
+    stepAccumulator_ = 0.0f;
+    paused_ = false;
+
+    if (speedLevel_ == 4) {
+        for (const auto& step : currentResult_.steps) {
+            if (step.pos != grid_.start() && step.pos != grid_.end()) {
+                grid_.set(step.pos, step.state);
+            }
+        }
+        for (const auto& pos : currentResult_.path) {
+            if (pos != grid_.start() && pos != grid_.end()) {
+                grid_.set(pos, CellState::Path);
+            }
+        }
+        stepIndex_ = currentResult_.steps.size();
+        pathIndex_ = currentResult_.path.size();
+        animPhase_ = AnimPhase::Finished;
+    } else {
+        animPhase_ = currentResult_.steps.empty()
+            ? (currentResult_.found ? AnimPhase::DrawingPath : AnimPhase::Finished)
+            : AnimPhase::Searching;
+    }
+
+    updateButtonStates();
+}
+
+void Visualizer::togglePause() {
+    if (animPhase_ == AnimPhase::Searching || animPhase_ == AnimPhase::DrawingPath) {
+        paused_ = !paused_;
+        updateButtonStates();
+    }
+}
+
+void Visualizer::resetSearch() {
+    grid_.clearSearch();
+    animPhase_ = AnimPhase::Idle;
+    paused_ = false;
+    stepIndex_ = 0;
+    pathIndex_ = 0;
+    stepAccumulator_ = 0.0f;
+    updateButtonStates();
+}
+
+void Visualizer::clearGrid() {
+    grid_.clearAll();
+    animPhase_ = AnimPhase::Idle;
+    paused_ = false;
+    stepIndex_ = 0;
+    pathIndex_ = 0;
+    stepAccumulator_ = 0.0f;
+    updateButtonStates();
+}
+
+void Visualizer::selectAlgorithm(AlgorithmType type) {
+    selectedAlgorithm_ = type;
+    if (animPhase_ != AnimPhase::Idle) {
+        resetSearch();
+    } else {
+        updateButtonStates();
+    }
+}
+
+void Visualizer::changeSpeed(int delta) {
+    speedLevel_ = std::clamp(speedLevel_ + delta, 0, static_cast<int>(kSpeedLabels.size()) - 1);
+}
+
 void Visualizer::run() {
+    sf::Clock frameClock;
     while (window_.isOpen()) {
+        const float dt = frameClock.restart().asSeconds();
         handleEvents();
+        updateAnimation(dt);
         render();
     }
 }
@@ -63,12 +208,33 @@ void Visualizer::handleEvents() {
                 break;
 
             case sf::Event::KeyPressed:
-                if (event.key.code == sf::Keyboard::Escape) {
-                    window_.close();
-                } else if (event.key.code == sf::Keyboard::C) {
-                    grid_.clearAll();
-                } else if (event.key.code == sf::Keyboard::R) {
-                    grid_.clearSearch();
+                switch (event.key.code) {
+                    case sf::Keyboard::Escape: window_.close(); break;
+                    case sf::Keyboard::Num1:   selectAlgorithm(AlgorithmType::BFS); break;
+                    case sf::Keyboard::Num2:   selectAlgorithm(AlgorithmType::DFS); break;
+                    case sf::Keyboard::Num3:   selectAlgorithm(AlgorithmType::Dijkstra); break;
+                    case sf::Keyboard::Num4:   selectAlgorithm(AlgorithmType::AStar); break;
+                    case sf::Keyboard::Space:
+                        if (animPhase_ == AnimPhase::Searching || animPhase_ == AnimPhase::DrawingPath) {
+                            togglePause();
+                        } else {
+                            startSearch();
+                        }
+                        break;
+                    case sf::Keyboard::R: resetSearch(); break;
+                    case sf::Keyboard::C: clearGrid(); break;
+                    case sf::Keyboard::Add:
+                    case sf::Keyboard::Equal:
+                    case sf::Keyboard::Right:
+                        changeSpeed(1);
+                        break;
+                    case sf::Keyboard::Subtract:
+                    case sf::Keyboard::Hyphen:
+                    case sf::Keyboard::Left:
+                        changeSpeed(-1);
+                        break;
+                    default:
+                        break;
                 }
                 break;
 
@@ -91,9 +257,26 @@ void Visualizer::handleEvents() {
 }
 
 void Visualizer::handleMousePress(sf::Mouse::Button button, int x, int y) {
+    mousePos_ = {static_cast<float>(x), static_cast<float>(y)};
+
+    if (button == sf::Mouse::Left) {
+        for (const auto& btn : buttons_) {
+            if (btn.bounds.contains(mousePos_)) {
+                if (btn.onClick) {
+                    btn.onClick();
+                }
+                return;
+            }
+        }
+    }
+
     const auto cell = screenToGrid(x, y);
     if (!cell.has_value()) {
         return;
+    }
+
+    if (animPhase_ != AnimPhase::Idle) {
+        resetSearch();
     }
 
     if (button == sf::Mouse::Left) {
@@ -122,7 +305,9 @@ void Visualizer::handleMousePress(sf::Mouse::Button button, int x, int y) {
 }
 
 void Visualizer::handleMouseMove(int x, int y) {
+    mousePos_ = {static_cast<float>(x), static_cast<float>(y)};
     hoveredCell_ = screenToGrid(x, y);
+
     if (dragMode_ == DragMode::None || !hoveredCell_.has_value()) {
         return;
     }
@@ -198,6 +383,48 @@ void Visualizer::applyBrushLine(const GridPos& from, const GridPos& to, bool dra
     }
 }
 
+void Visualizer::updateAnimation(float dtSeconds) {
+    if (paused_ || animPhase_ == AnimPhase::Idle || animPhase_ == AnimPhase::Finished) {
+        return;
+    }
+
+    const float rate = kStepsPerSecond[static_cast<std::size_t>(speedLevel_)];
+    stepAccumulator_ += dtSeconds * rate;
+    const int stepsToProcess = static_cast<int>(stepAccumulator_);
+    if (stepsToProcess <= 0) {
+        return;
+    }
+    stepAccumulator_ -= static_cast<float>(stepsToProcess);
+
+    for (int i = 0; i < stepsToProcess; ++i) {
+        if (animPhase_ == AnimPhase::Searching) {
+            if (stepIndex_ < currentResult_.steps.size()) {
+                const auto& step = currentResult_.steps[stepIndex_++];
+                if (step.pos != grid_.start() && step.pos != grid_.end()) {
+                    grid_.set(step.pos, step.state);
+                }
+            } else {
+                animPhase_ = currentResult_.found ? AnimPhase::DrawingPath : AnimPhase::Finished;
+                if (animPhase_ == AnimPhase::Finished) {
+                    updateButtonStates();
+                    break;
+                }
+            }
+        } else if (animPhase_ == AnimPhase::DrawingPath) {
+            if (pathIndex_ < currentResult_.path.size()) {
+                const GridPos pos = currentResult_.path[pathIndex_++];
+                if (pos != grid_.start() && pos != grid_.end()) {
+                    grid_.set(pos, CellState::Path);
+                }
+            } else {
+                animPhase_ = AnimPhase::Finished;
+                updateButtonStates();
+                break;
+            }
+        }
+    }
+}
+
 void Visualizer::render() {
     window_.clear(sf::Color(15, 20, 32));
     drawGrid(window_);
@@ -243,6 +470,45 @@ void Visualizer::drawGrid(sf::RenderTarget& target) const {
     }
 }
 
+void Visualizer::drawButtons(sf::RenderTarget& target) const {
+    for (const auto& btn : buttons_) {
+        const bool hovered = btn.bounds.contains(mousePos_);
+        sf::RectangleShape rect({btn.bounds.width, btn.bounds.height});
+        rect.setPosition(btn.bounds.left, btn.bounds.top);
+
+        if (btn.active) {
+            rect.setFillColor(btn.accentColor);
+            rect.setOutlineThickness(1.5f);
+            rect.setOutlineColor(sf::Color(191, 219, 254));
+        } else if (hovered) {
+            sf::Color c = btn.accentColor;
+            c.a = 170;
+            rect.setFillColor(c);
+            rect.setOutlineThickness(1.0f);
+            rect.setOutlineColor(sf::Color(148, 163, 184));
+        } else {
+            rect.setFillColor(sf::Color(35, 45, 68));
+            rect.setOutlineThickness(1.0f);
+            rect.setOutlineColor(sf::Color(58, 72, 102));
+        }
+        target.draw(rect);
+
+        if (fontLoaded_) {
+            sf::Text label(btn.label, font_, 13);
+            label.setFillColor(sf::Color(241, 245, 249));
+            if (btn.active) {
+                label.setStyle(sf::Text::Bold);
+            }
+            const sf::FloatRect tb = label.getLocalBounds();
+            label.setPosition(
+                btn.bounds.left + (btn.bounds.width - tb.width) * 0.5f - tb.left,
+                btn.bounds.top + (btn.bounds.height - tb.height) * 0.5f - tb.top
+            );
+            target.draw(label);
+        }
+    }
+}
+
 void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     const float panelX = static_cast<float>(kWindowWidth) - kSidebarWidth;
     sf::RectangleShape panel({kSidebarWidth, static_cast<float>(kWindowHeight)});
@@ -255,6 +521,8 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     divider.setFillColor(sf::Color(45, 56, 82));
     target.draw(divider);
 
+    drawButtons(target);
+
     if (!fontLoaded_) {
         return;
     }
@@ -262,58 +530,120 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     sf::Text title("Pathfinding Visualizer", font_, 22);
     title.setFillColor(sf::Color(238, 242, 252));
     title.setStyle(sf::Text::Bold);
-    title.setPosition(panelX + 20.0f, 20.0f);
+    title.setPosition(panelX + 20.0f, 18.0f);
     target.draw(title);
 
-    sf::Text subtitle("Mouse Input & Obstacle Editor", font_, 13);
+    sf::Text subtitle("Algorithm Selection", font_, 13);
     subtitle.setFillColor(sf::Color(148, 163, 184));
-    subtitle.setPosition(panelX + 20.0f, 50.0f);
+    subtitle.setPosition(panelX + 20.0f, 54.0f);
     target.draw(subtitle);
 
+    // Speed indicator centered between - and + buttons
+    const float speedY = 278.0f;
+    sf::Text speedText(
+        std::string("Speed: ") + kSpeedLabels[static_cast<std::size_t>(speedLevel_)],
+        font_,
+        13
+    );
+    speedText.setFillColor(sf::Color(226, 232, 240));
+    speedText.setStyle(sf::Text::Bold);
+    const sf::FloatRect sb = speedText.getLocalBounds();
+    speedText.setPosition(panelX + (kSidebarWidth - sb.width) * 0.5f - sb.left, speedY);
+    target.draw(speedText);
+
+    // Stats Card
+    const float cardY = 326.0f;
+    sf::RectangleShape statsCard({kSidebarWidth - 40.0f, 138.0f});
+    statsCard.setPosition(panelX + 20.0f, cardY);
+    statsCard.setFillColor(sf::Color(16, 21, 34));
+    statsCard.setOutlineThickness(1.0f);
+    statsCard.setOutlineColor(sf::Color(48, 60, 88));
+    target.draw(statsCard);
+
+    std::string statusText = "Ready — press Space or Run";
+    sf::Color statusColor(148, 163, 184);
+    if (animPhase_ == AnimPhase::Searching) {
+        statusText = paused_ ? "Paused" : "Exploring graph...";
+        statusColor = paused_ ? sf::Color(245, 158, 11) : sf::Color(56, 189, 248);
+    } else if (animPhase_ == AnimPhase::DrawingPath) {
+        statusText = paused_ ? "Paused" : "Reconstructing path...";
+        statusColor = sf::Color(250, 204, 21);
+    } else if (animPhase_ == AnimPhase::Finished) {
+        statusText = currentResult_.found ? "Path Found!" : "No Path Found";
+        statusColor = currentResult_.found ? sf::Color(34, 197, 94) : sf::Color(239, 68, 68);
+    }
+
+    auto drawStatLine = [&](float y, const std::string& label, const std::string& value, sf::Color valColor) {
+        sf::Text l(label, font_, 12);
+        l.setFillColor(sf::Color(148, 163, 184));
+        l.setPosition(panelX + 32.0f, y);
+        target.draw(l);
+
+        sf::Text v(value, font_, 12);
+        v.setFillColor(valColor);
+        v.setStyle(sf::Text::Bold);
+        const sf::FloatRect vb = v.getLocalBounds();
+        v.setPosition(panelX + kSidebarWidth - 32.0f - vb.width - vb.left, y);
+        target.draw(v);
+    };
+
+    sf::Text statsHeader("Run Metrics", font_, 13);
+    statsHeader.setFillColor(sf::Color(226, 232, 240));
+    statsHeader.setStyle(sf::Text::Bold);
+    statsHeader.setPosition(panelX + 32.0f, cardY + 10.0f);
+    target.draw(statsHeader);
+
+    const bool hasStats = (animPhase_ != AnimPhase::Idle);
+    drawStatLine(cardY + 34.0f, "Status", statusText, statusColor);
+    drawStatLine(cardY + 56.0f, "Algorithm", Pathfinder::shortName(selectedAlgorithm_), sf::Color(226, 232, 240));
+    drawStatLine(cardY + 78.0f, "Visited Nodes", hasStats ? std::to_string(currentResult_.visitedCount) : "-", sf::Color(129, 140, 248));
+    drawStatLine(cardY + 100.0f, "Path Length",
+                 hasStats ? (currentResult_.found ? std::to_string(currentResult_.pathLength) + " steps" : "N/A") : "-",
+                 sf::Color(250, 204, 21));
+    drawStatLine(cardY + 118.0f, "Compute Time", hasStats ? formatDuration(currentResult_.elapsedMicros) : "-", sf::Color(56, 189, 248));
+
+    // Legend
     const std::array<std::pair<const char*, CellState>, 6> legend = {{
-        {"Start Node (drag to move)", CellState::Start},
-        {"End Node (drag to move)", CellState::End},
-        {"Obstacle / Wall", CellState::Wall},
-        {"Frontier (Open Set)", CellState::Frontier},
-        {"Visited (Closed Set)", CellState::Visited},
-        {"Shortest Path", CellState::Path}
+        {"Start (drag)", CellState::Start},
+        {"End (drag)", CellState::End},
+        {"Wall", CellState::Wall},
+        {"Frontier", CellState::Frontier},
+        {"Visited", CellState::Visited},
+        {"Path", CellState::Path}
     }};
 
-    float y = 96.0f;
-    for (const auto& [label, state] : legend) {
-        sf::RectangleShape swatch({16.0f, 16.0f});
-        swatch.setPosition(panelX + 20.0f, y);
-        swatch.setFillColor(cellColor(state));
+    float ly = 486.0f;
+    for (std::size_t i = 0; i < legend.size(); ++i) {
+        const float colOffset = (i % 2 == 0) ? 0.0f : 164.0f;
+        const float rowY = ly + static_cast<float>(i / 2) * 24.0f;
+
+        sf::RectangleShape swatch({14.0f, 14.0f});
+        swatch.setPosition(panelX + 20.0f + colOffset, rowY + 1.0f);
+        swatch.setFillColor(cellColor(legend[i].second));
         swatch.setOutlineThickness(1.0f);
         swatch.setOutlineColor(sf::Color(71, 85, 105));
         target.draw(swatch);
 
-        sf::Text text(label, font_, 13);
+        sf::Text text(legend[i].first, font_, 12);
         text.setFillColor(sf::Color(203, 213, 225));
-        text.setPosition(panelX + 46.0f, y - 1.0f);
+        text.setPosition(panelX + 42.0f + colOffset, rowY);
         target.draw(text);
-
-        y += 26.0f;
     }
 
-    const std::array<const char*, 5> controls = {
-        "Controls:",
-        "  Left Drag: Draw walls / drag Start & End",
-        "  Right Drag: Erase walls",
-        "  Shift/Ctrl + Click: Move Start / End",
-        "  C: Clear all walls   |   R: Reset search"
+    // Shortcuts footer
+    const std::array<const char*, 4> hints = {
+        "Left Drag: Draw Walls / Move Start & End",
+        "Right Drag: Erase Walls",
+        "Keys 1-4: Select Algorithm  |  Space: Run/Pause",
+        "Keys +/- or Arrows: Adjust Animation Speed"
     };
-
-    y += 20.0f;
-    for (std::size_t i = 0; i < controls.size(); ++i) {
-        sf::Text line(controls[i], font_, i == 0 ? 14u : 12u);
-        line.setFillColor(i == 0 ? sf::Color(226, 232, 240) : sf::Color(148, 163, 184));
-        if (i == 0) {
-            line.setStyle(sf::Text::Bold);
-        }
-        line.setPosition(panelX + 20.0f, y);
-        target.draw(line);
-        y += 22.0f;
+    float hy = 656.0f;
+    for (const char* hint : hints) {
+        sf::Text text(hint, font_, 11);
+        text.setFillColor(sf::Color(115, 130, 155));
+        text.setPosition(panelX + 20.0f, hy);
+        target.draw(text);
+        hy += 19.0f;
     }
 }
 
@@ -343,6 +673,16 @@ sf::Color Visualizer::cellColor(CellState state) {
         case CellState::Path:     return sf::Color(250, 204, 21);
     }
     return sf::Color(30, 39, 58);
+}
+
+std::string Visualizer::formatDuration(double micros) {
+    std::ostringstream oss;
+    if (micros >= 1000.0) {
+        oss << std::fixed << std::setprecision(2) << (micros / 1000.0) << " ms";
+    } else {
+        oss << std::fixed << std::setprecision(0) << micros << " us";
+    }
+    return oss.str();
 }
 
 } // namespace pathfinding
