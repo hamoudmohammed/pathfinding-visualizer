@@ -30,7 +30,7 @@ Visualizer::Visualizer(int rows, int cols, bool headless)
     if (!headless_) {
         window_.create(
             sf::VideoMode(kWindowWidth, kWindowHeight),
-            "Pathfinding Visualizer — C++17 & SFML",
+            "Pathfinding Visualizer - C++17 & SFML",
             sf::Style::Titlebar | sf::Style::Close
         );
         window_.setFramerateLimit(60);
@@ -656,7 +656,7 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
         target.draw(v);
     };
 
-    sf::Text statsHeader("Run Metrics — " + Pathfinder::shortName(selectedAlgorithm_), font_, 12);
+    sf::Text statsHeader("Run Metrics - " + Pathfinder::shortName(selectedAlgorithm_), font_, 12);
     statsHeader.setFillColor(sf::Color(226, 232, 240));
     statsHeader.setStyle(sf::Text::Bold);
     statsHeader.setPosition(panelX + 32.0f, cardY + 8.0f);
