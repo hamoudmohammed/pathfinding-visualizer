@@ -9,7 +9,8 @@
 namespace pathfinding {
 
 enum class AlgorithmType {
-    BFS
+    BFS,
+    DFS
 };
 
 struct SearchStep {
@@ -31,6 +32,7 @@ class Pathfinder {
 public:
     static SearchResult run(const Grid& grid, AlgorithmType type);
     static SearchResult runBFS(const Grid& grid);
+    static SearchResult runDFS(const Grid& grid);
 
     static std::string algorithmName(AlgorithmType type);
 };

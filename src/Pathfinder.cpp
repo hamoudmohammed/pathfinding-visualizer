@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <queue>
+#include <stack>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -37,6 +38,8 @@ SearchResult Pathfinder::run(const Grid& grid, AlgorithmType type) {
     switch (type) {
         case AlgorithmType::BFS:
             return runBFS(grid);
+        case AlgorithmType::DFS:
+            return runDFS(grid);
     }
     return runBFS(grid);
 }
@@ -99,9 +102,81 @@ SearchResult Pathfinder::runBFS(const Grid& grid) {
     return result;
 }
 
+SearchResult Pathfinder::runDFS(const Grid& grid) {
+    using Clock = std::chrono::steady_clock;
+    const auto startTime = Clock::now();
+
+    SearchResult result;
+    result.algorithm = AlgorithmType::DFS;
+
+    const GridPos start = grid.start();
+    const GridPos end = grid.end();
+
+    if (start == end) {
+        result.found = true;
+        result.path = {start};
+        result.visitedCount = 1;
+        result.pathLength = 0;
+        result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+        return result;
+    }
+
+    struct StackEntry {
+        GridPos node;
+        GridPos parent;
+        bool hasParent = false;
+    };
+
+    std::stack<StackEntry> openStack;
+    std::unordered_set<GridPos, GridPosHash> visited;
+    std::unordered_map<GridPos, GridPos, GridPosHash> cameFrom;
+
+    openStack.push({start, start, false});
+
+    while (!openStack.empty()) {
+        const StackEntry entry = openStack.top();
+        openStack.pop();
+
+        if (!visited.insert(entry.node).second) {
+            continue;
+        }
+
+        if (entry.hasParent) {
+            cameFrom[entry.node] = entry.parent;
+        }
+
+        ++result.visitedCount;
+        if (entry.node != start && entry.node != end) {
+            result.steps.push_back({entry.node, CellState::Visited});
+        }
+
+        if (entry.node == end) {
+            result.found = true;
+            result.path = reconstructPath(cameFrom, start, end);
+            result.pathLength = result.path.empty() ? 0 : result.path.size() - 1;
+            break;
+        }
+
+        auto nextNodes = grid.neighbors(entry.node);
+        std::reverse(nextNodes.begin(), nextNodes.end());
+        for (const GridPos& neighbor : nextNodes) {
+            if (visited.find(neighbor) == visited.end()) {
+                openStack.push({neighbor, entry.node, true});
+                if (neighbor != end) {
+                    result.steps.push_back({neighbor, CellState::Frontier});
+                }
+            }
+        }
+    }
+
+    result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+    return result;
+}
+
 std::string Pathfinder::algorithmName(AlgorithmType type) {
     switch (type) {
         case AlgorithmType::BFS: return "BFS (Breadth-First Search)";
+        case AlgorithmType::DFS: return "DFS (Depth-First Search)";
     }
     return "Unknown";
 }
