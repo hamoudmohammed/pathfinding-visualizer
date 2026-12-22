@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <limits>
 #include <queue>
 #include <stack>
@@ -43,6 +44,8 @@ SearchResult Pathfinder::run(const Grid& grid, AlgorithmType type) {
             return runDFS(grid);
         case AlgorithmType::Dijkstra:
             return runDijkstra(grid);
+        case AlgorithmType::AStar:
+            return runAStar(grid);
     }
     return runBFS(grid);
 }
@@ -253,13 +256,112 @@ SearchResult Pathfinder::runDijkstra(const Grid& grid) {
     return result;
 }
 
+int Pathfinder::manhattanDistance(const GridPos& a, const GridPos& b) noexcept {
+    return std::abs(a.row - b.row) + std::abs(a.col - b.col);
+}
+
+SearchResult Pathfinder::runAStar(const Grid& grid) {
+    using Clock = std::chrono::steady_clock;
+    const auto startTime = Clock::now();
+
+    SearchResult result;
+    result.algorithm = AlgorithmType::AStar;
+
+    const GridPos start = grid.start();
+    const GridPos end = grid.end();
+
+    if (start == end) {
+        result.found = true;
+        result.path = {start};
+        result.visitedCount = 1;
+        result.pathLength = 0;
+        result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+        return result;
+    }
+
+    struct QueueNode {
+        int fScore;
+        int hScore;
+        int gScore;
+        GridPos pos;
+
+        bool operator>(const QueueNode& other) const noexcept {
+            if (fScore != other.fScore) {
+                return fScore > other.fScore;
+            }
+            if (hScore != other.hScore) {
+                return hScore > other.hScore;
+            }
+            return other.pos < pos;
+        }
+    };
+
+    std::priority_queue<QueueNode, std::vector<QueueNode>, std::greater<QueueNode>> openHeap;
+    std::unordered_map<GridPos, int, GridPosHash> gScore;
+    std::unordered_map<GridPos, GridPos, GridPosHash> cameFrom;
+
+    const int startH = manhattanDistance(start, end);
+    gScore[start] = 0;
+    openHeap.push({startH, startH, 0, start});
+
+    while (!openHeap.empty()) {
+        const QueueNode current = openHeap.top();
+        openHeap.pop();
+
+        const auto gIt = gScore.find(current.pos);
+        if (gIt != gScore.end() && current.gScore > gIt->second) {
+            continue;
+        }
+
+        ++result.visitedCount;
+        if (current.pos != start && current.pos != end) {
+            result.steps.push_back({current.pos, CellState::Visited});
+        }
+
+        if (current.pos == end) {
+            result.found = true;
+            result.path = reconstructPath(cameFrom, start, end);
+            result.pathLength = result.path.empty() ? 0 : result.path.size() - 1;
+            break;
+        }
+
+        for (const GridPos& neighbor : grid.neighbors(current.pos)) {
+            const int tentativeG = current.gScore + 1;
+            const auto neighborIt = gScore.find(neighbor);
+            if (neighborIt == gScore.end() || tentativeG < neighborIt->second) {
+                gScore[neighbor] = tentativeG;
+                cameFrom[neighbor] = current.pos;
+                const int h = manhattanDistance(neighbor, end);
+                openHeap.push({tentativeG + h, h, tentativeG, neighbor});
+                if (neighbor != end) {
+                    result.steps.push_back({neighbor, CellState::Frontier});
+                }
+            }
+        }
+    }
+
+    result.elapsedMicros = std::chrono::duration<double, std::micro>(Clock::now() - startTime).count();
+    return result;
+}
+
 std::string Pathfinder::algorithmName(AlgorithmType type) {
     switch (type) {
         case AlgorithmType::BFS:      return "BFS (Breadth-First Search)";
         case AlgorithmType::DFS:      return "DFS (Depth-First Search)";
         case AlgorithmType::Dijkstra: return "Dijkstra's Algorithm";
+        case AlgorithmType::AStar:    return "A* (A-Star Search)";
     }
     return "Unknown";
+}
+
+std::string Pathfinder::shortName(AlgorithmType type) {
+    switch (type) {
+        case AlgorithmType::BFS:      return "BFS";
+        case AlgorithmType::DFS:      return "DFS";
+        case AlgorithmType::Dijkstra: return "Dijkstra";
+        case AlgorithmType::AStar:    return "A*";
+    }
+    return "?";
 }
 
 } // namespace pathfinding

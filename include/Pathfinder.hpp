@@ -11,7 +11,8 @@ namespace pathfinding {
 enum class AlgorithmType {
     BFS,
     DFS,
-    Dijkstra
+    Dijkstra,
+    AStar
 };
 
 struct SearchStep {
@@ -35,8 +36,11 @@ public:
     static SearchResult runBFS(const Grid& grid);
     static SearchResult runDFS(const Grid& grid);
     static SearchResult runDijkstra(const Grid& grid);
+    static SearchResult runAStar(const Grid& grid);
 
+    static int manhattanDistance(const GridPos& a, const GridPos& b) noexcept;
     static std::string algorithmName(AlgorithmType type);
+    static std::string shortName(AlgorithmType type);
 };
 
 } // namespace pathfinding
