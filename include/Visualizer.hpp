@@ -49,6 +49,8 @@ private:
     void togglePause();
     void resetSearch();
     void clearGrid();
+    void generateMaze();
+    void generateRandomWalls();
     void selectAlgorithm(AlgorithmType type);
     void changeSpeed(int delta);
 

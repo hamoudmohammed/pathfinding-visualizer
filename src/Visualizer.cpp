@@ -1,4 +1,5 @@
 #include "Visualizer.hpp"
+#include "MazeGenerator.hpp"
 
 #include <algorithm>
 #include <array>
@@ -94,8 +95,13 @@ void Visualizer::buildButtons() {
     buttons_.push_back({{panelX + margin, y, halfW, 32.0f}, "Reset Search (R)", [this]() { resetSearch(); }, false, sf::Color(71, 85, 105)});
     buttons_.push_back({{panelX + margin + halfW + gap, y, halfW, 32.0f}, "Clear Grid (C)", [this]() { clearGrid(); }, false, sf::Color(71, 85, 105)});
 
+    // Maze & obstacle generation buttons
+    y += 32.0f + gap;
+    buttons_.push_back({{panelX + margin, y, halfW, 32.0f}, "Gen Maze (M)", [this]() { generateMaze(); }, false, sf::Color(139, 92, 246)});
+    buttons_.push_back({{panelX + margin + halfW + gap, y, halfW, 32.0f}, "Obstacles (N)", [this]() { generateRandomWalls(); }, false, sf::Color(139, 92, 246)});
+
     // Speed buttons
-    y += 32.0f + 16.0f;
+    y += 32.0f + 12.0f;
     buttons_.push_back({{panelX + margin, y, 48.0f, 30.0f}, " - ", [this]() { changeSpeed(-1); }, false, sf::Color(71, 85, 105)});
     buttons_.push_back({{panelX + margin + innerW - 48.0f, y, 48.0f, 30.0f}, " + ", [this]() { changeSpeed(1); }, false, sf::Color(71, 85, 105)});
 }
@@ -176,6 +182,16 @@ void Visualizer::clearGrid() {
     updateButtonStates();
 }
 
+void Visualizer::generateMaze() {
+    resetSearch();
+    MazeGenerator::generateRecursiveBacktracker(grid_, 0.10);
+}
+
+void Visualizer::generateRandomWalls() {
+    resetSearch();
+    MazeGenerator::generateRandomObstacles(grid_, 0.28);
+}
+
 void Visualizer::selectAlgorithm(AlgorithmType type) {
     selectedAlgorithm_ = type;
     if (animPhase_ != AnimPhase::Idle) {
@@ -223,6 +239,8 @@ void Visualizer::handleEvents() {
                         break;
                     case sf::Keyboard::R: resetSearch(); break;
                     case sf::Keyboard::C: clearGrid(); break;
+                    case sf::Keyboard::M: generateMaze(); break;
+                    case sf::Keyboard::N: generateRandomWalls(); break;
                     case sf::Keyboard::Add:
                     case sf::Keyboard::Equal:
                     case sf::Keyboard::Right:
@@ -539,7 +557,7 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     target.draw(subtitle);
 
     // Speed indicator centered between - and + buttons
-    const float speedY = 278.0f;
+    const float speedY = 314.0f;
     sf::Text speedText(
         std::string("Speed: ") + kSpeedLabels[static_cast<std::size_t>(speedLevel_)],
         font_,
@@ -552,7 +570,7 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     target.draw(speedText);
 
     // Stats Card
-    const float cardY = 326.0f;
+    const float cardY = 356.0f;
     sf::RectangleShape statsCard({kSidebarWidth - 40.0f, 138.0f});
     statsCard.setPosition(panelX + 20.0f, cardY);
     statsCard.setFillColor(sf::Color(16, 21, 34));
@@ -612,7 +630,7 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
         {"Path", CellState::Path}
     }};
 
-    float ly = 486.0f;
+    float ly = 514.0f;
     for (std::size_t i = 0; i < legend.size(); ++i) {
         const float colOffset = (i % 2 == 0) ? 0.0f : 164.0f;
         const float rowY = ly + static_cast<float>(i / 2) * 24.0f;
@@ -634,7 +652,7 @@ void Visualizer::drawSidebar(sf::RenderTarget& target) const {
     const std::array<const char*, 4> hints = {
         "Left Drag: Draw Walls / Move Start & End",
         "Right Drag: Erase Walls",
-        "Keys 1-4: Select Algorithm  |  Space: Run/Pause",
+        "Keys 1-4: Algorithm | Space: Run | M/N: Maze",
         "Keys +/- or Arrows: Adjust Animation Speed"
     };
     float hy = 656.0f;

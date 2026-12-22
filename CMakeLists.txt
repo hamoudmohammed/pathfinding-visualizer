@@ -32,6 +32,7 @@ FetchContent_MakeAvailable(SFML)
 add_library(pathfinding_core STATIC
     src/Grid.cpp
     src/Pathfinder.cpp
+    src/MazeGenerator.cpp
 )
 
 target_include_directories(pathfinding_core PUBLIC
