@@ -59,3 +59,22 @@ else()
     target_compile_options(pathfinding_core PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(pathfinding_visualizer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(pathfinding_tests
+        tests/test_pathfinding.cpp
+    )
+
+    target_link_libraries(pathfinding_tests PRIVATE
+        pathfinding_core
+    )
+
+    if(MSVC)
+        target_compile_options(pathfinding_tests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(pathfinding_tests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME PathfindingUnitTests COMMAND pathfinding_tests)
+endif()
